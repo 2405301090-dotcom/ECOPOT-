@@ -1,0 +1,106 @@
+import express from 'express';
+import dotenv from 'dotenv';
+import cors from 'cors';
+import morgan from 'morgan';
+import { connectDB } from './config/db.js';
+
+// Route imports
+import productRoutes from './routes/productRoutes.js';
+import orderRoutes from './routes/orderRoutes.js';
+import contactRoutes from './routes/contactRoutes.js';
+import newsletterRoutes from './routes/newsletterRoutes.js';
+
+// Load environment variables
+dotenv.config();
+
+const app = express();
+const PORT = process.env.PORT || 5000;
+
+// Allowed frontend origins (Vercel production and local development)
+const allowedOrigins = [
+  'https://ecc-rpws.vercel.app',
+  'http://localhost:5173',
+  'http://localhost:3000',
+  process.env.CLIENT_URL
+].filter(Boolean);
+
+// CORS configuration
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      // Allow requests with no origin (like mobile apps, curl, or Postman)
+      if (!origin || allowedOrigins.includes(origin)) {
+        callback(null, true);
+      } else {
+        callback(new Error(`Origin ${origin} not allowed by CORS`));
+      }
+    },
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization']
+  })
+);
+
+// Body parser middleware
+app.use(express.json());
+
+// HTTP request logger
+app.use(morgan('dev'));
+
+// Test & Health Check Endpoints
+app.get('/', (req, res) => {
+  res.json({
+    message: '🌿 Welcome to the EcoPot API service',
+    version: '1.0.0',
+    documentation: {
+      health: 'GET /api/health',
+      products: 'GET /api/products',
+      orders: 'POST /api/orders & GET /api/orders/:orderId',
+      contact: 'POST /api/contact',
+      newsletter: 'POST /api/newsletter'
+    }
+  });
+});
+
+app.get('/api/health', (req, res) => {
+  res.status(200).json({
+    status: 'ok',
+    service: 'EcoPot Backend API',
+    uptime: `${Math.floor(process.uptime())}s`,
+    timestamp: new Date().toISOString()
+  });
+});
+
+// API Routes
+app.use('/api/products', productRoutes);
+app.use('/api/orders', orderRoutes);
+app.use('/api/contact', contactRoutes);
+app.use('/api/newsletter', newsletterRoutes);
+
+// 404 handler for undefined routes
+app.use((req, res) => {
+  res.status(404).json({
+    success: false,
+    message: `Endpoint ${req.originalUrl} not found`
+  });
+});
+
+// Global error handler
+app.use((err, req, res, next) => {
+  console.error('API Error:', err.message);
+  res.status(err.status || 500).json({
+    success: false,
+    message: err.message || 'Internal Server Error'
+  });
+});
+
+// Connect to MongoDB Atlas and start server
+const startServer = async () => {
+  await connectDB();
+  app.listen(PORT, () => {
+    console.log(`🚀 EcoPot backend server running on http://localhost:${PORT}`);
+    console.log(`🩺 Health check available at: http://localhost:${PORT}/api/health`);
+  });
+};
+
+startServer();

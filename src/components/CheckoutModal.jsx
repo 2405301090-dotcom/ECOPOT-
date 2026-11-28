@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createOrder } from '../services/api';
 
 export default function CheckoutModal({
   isOpen,
@@ -16,6 +17,8 @@ export default function CheckoutModal({
   });
   const [isSuccess, setIsSuccess] = useState(false);
   const [confirmedOrderId, setConfirmedOrderId] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
 
   const totalCount = cart.reduce((acc, item) => acc + item.qty, 0);
   const subtotal = cart.reduce((acc, item) => acc + item.price * item.qty, 0);
@@ -23,18 +26,56 @@ export default function CheckoutModal({
   const handleChange = (e) => {
     const { id, value } = e.target;
     setFormData(prev => ({ ...prev, [id]: value }));
+    if (errorMessage) setErrorMessage('');
   };
 
-  const handlePlaceOrder = (e) => {
+  const handlePlaceOrder = async (e) => {
     e.preventDefault();
-    const newOrderId = `ECO-${Math.floor(10000 + Math.random() * 90000)}`;
-    setConfirmedOrderId(newOrderId);
-    setIsSuccess(true);
-    onOrderSuccess(newOrderId);
+    setIsSubmitting(true);
+    setErrorMessage('');
+
+    try {
+      // Build order payload matching backend orderController expectations
+      const payload = {
+        customer: {
+          name: formData.name.trim(),
+          email: formData.email.trim(),
+          address: formData.address.trim(),
+          city: formData.city.trim(),
+          zip: formData.zip.trim()
+        },
+        paymentMethod: formData.payment,
+        items: cart.map(item => ({
+          productId: typeof item.id === 'string' && item.id.length === 24 ? item.id : undefined,
+          title: item.title,
+          price: item.price,
+          qty: item.qty,
+          img: item.img
+        }))
+      };
+
+      const response = await createOrder(payload);
+      const newOrderId = response.data?.orderId || response.orderId;
+
+      if (!newOrderId) {
+        throw new Error('Order confirmation details missing from server response.');
+      }
+
+      setConfirmedOrderId(newOrderId);
+      setIsSuccess(true);
+      onOrderSuccess(newOrderId);
+    } catch (err) {
+      console.error('Checkout error:', err);
+      // Requirement: Do not show fake order success when the backend request fails
+      setErrorMessage(err.message || 'Unable to place your order. Please check your connection and try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleModalClose = () => {
     setIsSuccess(false);
+    setErrorMessage('');
     onClose();
   };
 
@@ -71,6 +112,27 @@ export default function CheckoutModal({
               <span>Order Total: <strong>${subtotal.toFixed(2)}</strong></span>
             </div>
 
+            {errorMessage && (
+              <div 
+                className="checkout-error-banner"
+                style={{
+                  background: '#fef2f2',
+                  border: '1px solid #fecaca',
+                  color: '#b91c1c',
+                  padding: '10px 14px',
+                  borderRadius: '8px',
+                  fontSize: '0.88rem',
+                  marginBottom: '16px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px'
+                }}
+              >
+                <span>⚠️</span>
+                <span>{errorMessage}</span>
+              </div>
+            )}
+
             <form className="checkout-form" id="checkoutForm" onSubmit={handlePlaceOrder}>
               <div className="form-group">
                 <label htmlFor="name">Full Name</label>
@@ -81,6 +143,7 @@ export default function CheckoutModal({
                   value={formData.name}
                   onChange={handleChange}
                   required 
+                  disabled={isSubmitting}
                 />
               </div>
 
@@ -93,6 +156,7 @@ export default function CheckoutModal({
                   value={formData.email}
                   onChange={handleChange}
                   required 
+                  disabled={isSubmitting}
                 />
               </div>
 
@@ -105,6 +169,7 @@ export default function CheckoutModal({
                   value={formData.address}
                   onChange={handleChange}
                   required 
+                  disabled={isSubmitting}
                 />
               </div>
 
@@ -118,6 +183,7 @@ export default function CheckoutModal({
                     value={formData.city}
                     onChange={handleChange}
                     required 
+                    disabled={isSubmitting}
                   />
                 </div>
                 <div className="form-group">
@@ -129,6 +195,7 @@ export default function CheckoutModal({
                     value={formData.zip}
                     onChange={handleChange}
                     required 
+                    disabled={isSubmitting}
                   />
                 </div>
               </div>
@@ -142,6 +209,7 @@ export default function CheckoutModal({
                       name="payment" 
                       checked={formData.payment === 'card'} 
                       onChange={() => setFormData(p => ({ ...p, payment: 'card' }))}
+                      disabled={isSubmitting}
                     />
                     <span>💳 Credit Card</span>
                   </label>
@@ -151,14 +219,20 @@ export default function CheckoutModal({
                       name="payment" 
                       checked={formData.payment === 'ecopay'} 
                       onChange={() => setFormData(p => ({ ...p, payment: 'ecopay' }))}
+                      disabled={isSubmitting}
                     />
                     <span>🌿 Eco-Pay / Google Pay</span>
                   </label>
                 </div>
               </div>
 
-              <button type="submit" className="btn btn-primary btn-full checkout-submit-btn">
-                Place Sustainable Order ✨
+              <button 
+                type="submit" 
+                className="btn btn-primary btn-full checkout-submit-btn"
+                disabled={isSubmitting}
+                style={isSubmitting ? { opacity: 0.75, cursor: 'not-allowed' } : {}}
+              >
+                {isSubmitting ? 'Placing Sustainable Order...' : 'Place Sustainable Order ✨'}
               </button>
             </form>
           </div>
@@ -191,4 +265,3 @@ export default function CheckoutModal({
     </div>
   );
 }
-

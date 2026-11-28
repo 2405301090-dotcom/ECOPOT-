@@ -1,9 +1,12 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { PRODUCTS } from '../data/products';
+import { getProducts } from '../services/api';
 
 export default function Products({ onAddToCart }) {
   const [activeFilter, setActiveFilter] = useState('all');
+  const [products, setProducts] = useState(PRODUCTS);
   const [failedImages, setFailedImages] = useState({});
+  const [loading, setLoading] = useState(false);
 
   const filterTabs = [
     { label: 'All', value: 'all' },
@@ -13,9 +16,41 @@ export default function Products({ onAddToCart }) {
     { label: 'Seed Starters', value: 'seed-starter' },
   ];
 
-  const filteredProducts = activeFilter === 'all'
-    ? PRODUCTS
-    : PRODUCTS.filter(p => p.category === activeFilter);
+  // Fetch products from backend with graceful fallback
+  useEffect(() => {
+    let isMounted = true;
+
+    const fetchProducts = async () => {
+      setLoading(true);
+      try {
+        const response = await getProducts(activeFilter);
+        if (isMounted && response?.data && Array.isArray(response.data)) {
+          // Map MongoDB _id to id so cart state management functions seamlessly
+          const mapped = response.data.map(p => ({
+            ...p,
+            id: p._id || p.id
+          }));
+          setProducts(mapped);
+        }
+      } catch (err) {
+        // Fallback to local dataset if backend is offline or during initial startup
+        if (isMounted) {
+          const fallback = activeFilter === 'all'
+            ? PRODUCTS
+            : PRODUCTS.filter(p => p.category === activeFilter);
+          setProducts(fallback);
+        }
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    };
+
+    fetchProducts();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [activeFilter]);
 
   const handleImgError = (id) => {
     setFailedImages(prev => ({ ...prev, [id]: true }));
@@ -45,7 +80,7 @@ export default function Products({ onAddToCart }) {
         </div>
 
         <div className="product-grid" id="productGrid">
-          {filteredProducts.map(product => {
+          {products.map(product => {
             const isImageFailed = failedImages[product.id];
 
             return (
@@ -106,4 +141,3 @@ export default function Products({ onAddToCart }) {
     </section>
   );
 }
-

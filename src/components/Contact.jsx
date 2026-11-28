@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { submitContact } from '../services/api';
 
 export default function Contact({ onNotify }) {
   const [formData, setFormData] = useState({
@@ -8,21 +9,32 @@ export default function Contact({ onNotify }) {
     message: ''
   });
   const [isSent, setIsSent] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleChange = (e) => {
     const { id, value } = e.target;
     setFormData(prev => ({ ...prev, [id]: value }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    setIsSent(true);
-    setFormData({ name: '', email: '', subject: '', message: '' });
-    onNotify('📬 Message sent! We will reply within 24 hours.');
+    setIsSubmitting(true);
 
-    setTimeout(() => {
-      setIsSent(false);
-    }, 3000);
+    try {
+      const response = await submitContact(formData);
+      setIsSent(true);
+      setFormData({ name: '', email: '', subject: '', message: '' });
+      onNotify(response.message || '📬 Message sent! We will reply within 24 hours.');
+
+      setTimeout(() => {
+        setIsSent(false);
+      }, 3000);
+    } catch (err) {
+      console.error('Contact form submission error:', err);
+      onNotify(`⚠️ ${err.message || 'Failed to send message. Please try again.'}`);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -75,6 +87,7 @@ export default function Contact({ onNotify }) {
                   value={formData.name}
                   onChange={handleChange}
                   required 
+                  disabled={isSubmitting}
                 />
               </div>
               <div className="form-group">
@@ -86,6 +99,7 @@ export default function Contact({ onNotify }) {
                   value={formData.email}
                   onChange={handleChange}
                   required 
+                  disabled={isSubmitting}
                 />
               </div>
             </div>
@@ -97,6 +111,7 @@ export default function Contact({ onNotify }) {
                 placeholder="What's this about?" 
                 value={formData.subject}
                 onChange={handleChange}
+                disabled={isSubmitting}
               />
             </div>
             <div className="form-group">
@@ -108,14 +123,22 @@ export default function Contact({ onNotify }) {
                 value={formData.message}
                 onChange={handleChange}
                 required
+                disabled={isSubmitting}
               ></textarea>
             </div>
             <button 
               type="submit" 
               className="btn btn-primary btn-full"
-              style={isSent ? { background: '#2d5a3a' } : {}}
+              disabled={isSubmitting}
+              style={
+                isSent 
+                  ? { background: '#2d5a3a' } 
+                  : isSubmitting 
+                  ? { opacity: 0.75, cursor: 'not-allowed' } 
+                  : {}
+              }
             >
-              {isSent ? '✓ Message Sent!' : 'Send Message'}
+              {isSent ? '✓ Message Sent!' : isSubmitting ? 'Sending Message...' : 'Send Message'}
             </button>
           </form>
         </div>
@@ -123,4 +146,3 @@ export default function Contact({ onNotify }) {
     </section>
   );
 }
-

@@ -1,20 +1,32 @@
 import React, { useState } from 'react';
+import { subscribeNewsletter } from '../services/api';
 
 export default function Newsletter({ onNotify }) {
   const [email, setEmail] = useState('');
   const [subscribed, setSubscribed] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!email) return;
 
-    setSubscribed(true);
-    setEmail('');
-    onNotify('🌱 Welcome to the eco family! Check your inbox for 15% off.');
+    setIsSubmitting(true);
 
-    setTimeout(() => {
-      setSubscribed(false);
-    }, 3500);
+    try {
+      const response = await subscribeNewsletter(email);
+      setSubscribed(true);
+      setEmail('');
+      onNotify(response.message || '🌱 Welcome to the eco family! Check your inbox for 15% off.');
+
+      setTimeout(() => {
+        setSubscribed(false);
+      }, 3500);
+    } catch (err) {
+      console.error('Newsletter error:', err);
+      onNotify(err.message || '🌱 Something went wrong. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -31,13 +43,21 @@ export default function Newsletter({ onNotify }) {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required 
+                disabled={isSubmitting}
               />
               <button 
                 type="submit" 
                 className="btn btn-primary"
-                style={subscribed ? { background: '#2d5a3a', color: '#fff' } : {}}
+                disabled={isSubmitting}
+                style={
+                  subscribed 
+                    ? { background: '#2d5a3a', color: '#fff' } 
+                    : isSubmitting 
+                    ? { opacity: 0.75, cursor: 'not-allowed' } 
+                    : {}
+                }
               >
-                {subscribed ? '✓ Subscribed!' : 'Subscribe'}
+                {subscribed ? '✓ Subscribed!' : isSubmitting ? 'Subscribing...' : 'Subscribe'}
               </button>
             </form>
             <p className="newsletter-note">No spam, ever. Unsubscribe anytime. 🌎</p>
@@ -47,4 +67,3 @@ export default function Newsletter({ onNotify }) {
     </section>
   );
 }
-
