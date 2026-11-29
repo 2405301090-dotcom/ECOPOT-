@@ -3,8 +3,8 @@
  * Communicates with the Express & MongoDB backend.
  */
 
-// Use VITE_API_URL from environment variables or default to local backend
-const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
+// Use VITE_API_URL from environment variables or default to deployed Render backend
+const API_BASE_URL = (import.meta.env.VITE_API_URL || 'https://eco-1-zswq.onrender.com').replace(/\/$/, '');
 
 /**
  * Generic helper for HTTP requests with error parsing
