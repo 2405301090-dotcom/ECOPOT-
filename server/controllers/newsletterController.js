@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import Newsletter from '../models/Newsletter.js';
 
 /**
@@ -24,6 +25,14 @@ export const subscribeNewsletter = async (req, res, next) => {
       return res.status(400).json({
         success: false,
         message: 'Please provide a valid email address.'
+      });
+    }
+
+    // If MongoDB is disconnected, fail gracefully and immediately without 10s freeze
+    if (mongoose.connection.readyState !== 1) {
+      return res.status(503).json({
+        success: false,
+        message: 'Database is currently offline. Please ensure MONGO_URI is configured and MongoDB Atlas network access (0.0.0.0/0) is active.'
       });
     }
 

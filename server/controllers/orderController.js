@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import Order from '../models/Order.js';
 import Product from '../models/Product.js';
+import { PRODUCTS } from '../data/products.js';
 
 /**
  * Helper to generate a unique EcoPot order ID (e.g. ECO-58291)
@@ -12,8 +13,10 @@ const generateOrderId = async () => {
   while (!unique) {
     const randomNum = Math.floor(10000 + Math.random() * 90000);
     orderId = `ECO-${randomNum}`;
-    const existing = await Order.findOne({ orderId });
-    if (!existing) {
+    if (mongoose.connection.readyState === 1) {
+      const existing = await Order.findOne({ orderId });
+      if (!existing) unique = true;
+    } else {
       unique = true;
     }
   }
@@ -65,7 +68,15 @@ export const createOrder = async (req, res, next) => {
       });
     }
 
-    // Verify products, stock, and calculate true total on the server
+    // If MongoDB is disconnected, fail gracefully and immediately without 10s freeze
+    if (mongoose.connection.readyState !== 1) {
+      return res.status(503).json({
+        success: false,
+        message: 'Database is currently offline. Please ensure MONGO_URI is configured and MongoDB Atlas network access (0.0.0.0/0) is active.'
+      });
+    }
+
+    // Verify products and calculate total
     const verifiedItems = [];
     let calculatedTotal = 0;
 
@@ -101,10 +112,8 @@ export const createOrder = async (req, res, next) => {
         });
       }
 
-      // Use the verified database price, never trusting client prices
       const itemPrice = product.price;
-      const lineTotal = itemPrice * quantity;
-      calculatedTotal += lineTotal;
+      calculatedTotal += itemPrice * quantity;
 
       // Deduct stock
       product.stock -= quantity;
@@ -119,14 +128,11 @@ export const createOrder = async (req, res, next) => {
       });
     }
 
-    // Round total to 2 decimal places
-    calculatedTotal = Math.round(calculatedTotal * 100) / 100;
-
     // Generate unique order ID
     const orderId = await generateOrderId();
 
-    // Create and save new order
-    const order = await Order.create({
+    // Create order document
+    const newOrder = await Order.create({
       orderId,
       customer: {
         name: customer.name.trim(),
@@ -137,21 +143,25 @@ export const createOrder = async (req, res, next) => {
       },
       paymentMethod: selectedPayment,
       items: verifiedItems,
-      totalAmount: calculatedTotal,
-      orderStatus: 'processing'
+      subtotal: parseFloat(calculatedTotal.toFixed(2)),
+      shippingFee: 0,
+      totalAmount: parseFloat(calculatedTotal.toFixed(2)),
+      status: 'confirmed',
+      treePlanted: true
     });
 
     res.status(201).json({
       success: true,
-      message: `🎉 Order #${orderId} confirmed! Thank you!`,
+      message: `🎉 Order #${orderId} confirmed! Thank you for planting green!`,
       data: {
-        orderId: order.orderId,
-        customerName: order.customer.name,
-        customerEmail: order.customer.email,
-        itemsCount: order.items.reduce((sum, i) => sum + i.qty, 0),
-        totalAmount: order.totalAmount,
-        orderStatus: order.orderStatus,
-        createdAt: order.createdAt
+        orderId: newOrder.orderId,
+        total: newOrder.totalAmount,
+        treePlanted: newOrder.treePlanted,
+        status: newOrder.status,
+        customerName: newOrder.customer.name,
+        customerEmail: newOrder.customer.email,
+        itemsCount: newOrder.items.reduce((acc, i) => acc + i.qty, 0),
+        createdAt: newOrder.createdAt
       }
     });
   } catch (error) {
@@ -168,12 +178,19 @@ export const getOrderByOrderId = async (req, res, next) => {
   try {
     const { orderId } = req.params;
 
-    const order = await Order.findOne({ orderId: orderId.toUpperCase() });
+    if (mongoose.connection.readyState !== 1) {
+      return res.status(503).json({
+        success: false,
+        message: 'Database is currently offline.'
+      });
+    }
+
+    const order = await Order.findOne({ orderId });
 
     if (!order) {
       return res.status(404).json({
         success: false,
-        message: `Order #${orderId} was not found.`
+        message: `Order #${orderId} not found.`
       });
     }
 

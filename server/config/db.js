@@ -8,14 +8,18 @@ export const connectDB = async () => {
 
   if (!mongoUri) {
     console.warn('⚠️  MONGO_URI is not set in environment variables. Database connection skipped.');
-    return;
+    return false;
   }
 
   try {
-    const conn = await mongoose.connect(mongoUri);
+    const conn = await mongoose.connect(mongoUri, {
+      serverSelectionTimeoutMS: 5000,
+      connectTimeoutMS: 10000
+    });
     console.log(`🌿 MongoDB Connected successfully: ${conn.connection.host}`);
+    return true;
   } catch (error) {
     console.error(`❌ MongoDB Connection Error: ${error.message}`);
-    // Do not exit process immediately so server can still serve health check during initial setup
+    return false;
   }
 };

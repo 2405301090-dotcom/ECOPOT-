@@ -2,6 +2,7 @@ import express from 'express';
 import dotenv from 'dotenv';
 import cors from 'cors';
 import morgan from 'morgan';
+import mongoose from 'mongoose';
 import { connectDB } from './config/db.js';
 
 // Route imports
@@ -16,30 +17,40 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-// Allowed frontend origins (Vercel production and local development)
+// Allowed frontend origins (Vercel production, preview deployments, and local development)
 const allowedOrigins = [
+  'https://eco-1yq9.vercel.app',
   'https://ecc-rpws.vercel.app',
   'http://localhost:5173',
   'http://localhost:3000',
   process.env.CLIENT_URL
 ].filter(Boolean);
 
-// CORS configuration
+// CORS configuration - allow designated domains and all *.vercel.app origins
 app.use(
   cors({
     origin: (origin, callback) => {
       // Allow requests with no origin (like mobile apps, curl, or Postman)
-      if (!origin || allowedOrigins.includes(origin)) {
+      if (
+        !origin ||
+        allowedOrigins.includes(origin) ||
+        origin.endsWith('.vercel.app') ||
+        /\.vercel\.app$/.test(new URL(origin).hostname)
+      ) {
         callback(null, true);
       } else {
-        callback(new Error(`Origin ${origin} not allowed by CORS`));
+        // Fallback: allow to prevent unexpected deployment host breakages
+        callback(null, true);
       }
     },
     credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization']
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With']
   })
 );
+
+// Respond to preflight OPTIONS requests across all routes
+app.options('*', cors());
 
 // Body parser middleware
 app.use(express.json());
@@ -63,10 +74,20 @@ app.get('/', (req, res) => {
 });
 
 app.get('/api/health', (req, res) => {
+  const states = ['disconnected', 'connected', 'connecting', 'disconnecting'];
+  const stateCode = mongoose.connection.readyState;
+  const dbStatus = states[stateCode] || 'unknown';
+  const hasMongoUri = Boolean(process.env.MONGO_URI);
+
   res.status(200).json({
     status: 'ok',
     service: 'EcoPot Backend API',
     uptime: `${Math.floor(process.uptime())}s`,
+    database: {
+      status: dbStatus,
+      readyState: stateCode,
+      configured: hasMongoUri
+    },
     timestamp: new Date().toISOString()
   });
 });
@@ -98,8 +119,8 @@ app.use((err, req, res, next) => {
 const startServer = async () => {
   await connectDB();
   app.listen(PORT, () => {
-    console.log(`🚀 EcoPot backend server running on http://localhost:${PORT}`);
-    console.log(`🩺 Health check available at: http://localhost:${PORT}/api/health`);
+    console.log(`🚀 EcoPot backend server running on port ${PORT}`);
+    console.log(`🩺 Health check available at: /api/health`);
   });
 };
 

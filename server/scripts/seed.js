@@ -3,7 +3,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import mongoose from 'mongoose';
 import Product from '../models/Product.js';
-import { PRODUCTS } from '../../src/data/products.js';
+import { PRODUCTS } from '../data/products.js';
 
 // Resolve directory path and load environment variables from server/.env
 const __filename = fileURLToPath(import.meta.url);
@@ -21,17 +21,16 @@ const seedProducts = async () => {
 
   try {
     console.log('🔌 Connecting to MongoDB Atlas...');
-    await mongoose.connect(mongoUri);
+    await mongoose.connect(mongoUri, { serverSelectionTimeoutMS: 5000 });
     console.log('✅ Connected to MongoDB Atlas.');
 
-    console.log(`📦 Found ${PRODUCTS.length} original products in src/data/products.js.`);
+    console.log(`📦 Found ${PRODUCTS.length} original products.`);
     console.log('🌱 Seeding products into MongoDB...');
 
     let insertedCount = 0;
     let updatedCount = 0;
 
     for (const item of PRODUCTS) {
-      // Map original frontend data directly without altering any fields
       const productPayload = {
         title: item.title,
         category: item.category,
@@ -40,10 +39,9 @@ const seedProducts = async () => {
         emoji: item.emoji || '🪴',
         badge: item.badge || null,
         desc: item.desc,
-        stock: 50 // Standard initial inventory
+        stock: 50
       };
 
-      // Upsert: updates existing product by title or inserts if not present (idempotent)
       const existing = await Product.findOne({ title: item.title });
 
       if (existing) {
