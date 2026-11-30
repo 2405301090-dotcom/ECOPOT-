@@ -3,7 +3,7 @@ import dotenv from 'dotenv';
 import cors from 'cors';
 import morgan from 'morgan';
 import mongoose from 'mongoose';
-import { connectDB } from './config/db.js';
+import { connectDB, getDatabaseStatus } from './config/db.js';
 
 // Route imports
 import productRoutes from './routes/productRoutes.js';
@@ -73,21 +73,17 @@ app.get('/', (req, res) => {
   });
 });
 
-app.get('/api/health', (req, res) => {
-  const states = ['disconnected', 'connected', 'connecting', 'disconnecting'];
-  const stateCode = mongoose.connection.readyState;
-  const dbStatus = states[stateCode] || 'unknown';
-  const hasMongoUri = Boolean(process.env.MONGO_URI);
+app.get('/api/health', async (req, res) => {
+  // Allow an on-demand connection trigger via ?retry=true if disconnected
+  if (req.query.retry === 'true' && mongoose.connection.readyState === 0) {
+    connectDB().catch(() => {});
+  }
 
   res.status(200).json({
     status: 'ok',
     service: 'EcoPot Backend API',
     uptime: `${Math.floor(process.uptime())}s`,
-    database: {
-      status: dbStatus,
-      readyState: stateCode,
-      configured: hasMongoUri
-    },
+    database: getDatabaseStatus(),
     timestamp: new Date().toISOString()
   });
 });
